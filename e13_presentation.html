@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đánh giá hiệu suất 3PL</title>
+<style>
+:root{
+  color-scheme: light;
+  --page:#f4f4f2; --surface:#ffffff; --surface-2:#f9f9f8;
+  --ink:#191919; --ink-2:#555555; --ink-3:#8a8a8a;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,.10);
+  --accent:#1b64be; --accent-soft:#e6f0fc;
+  --c1:#257de0; --c2:#f47230; --c3:#00b894; --c4:#f2a600; --c5:#ee7fac;
+  --n1:#3d3d3d; --n2:#b9b9b9;
+  --good:#006c10; --good-bg:#e5f4e7; --bad:#c62f30; --bad-bg:#fbe9e9; --warn-bg:#fff4da; --warn:#8a5a00;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --page:#0b0b0b; --surface:#191919; --surface-2:#202020;
+    --ink:#efefef; --ink-2:#b4b4b4; --ink-3:#8a8a8a;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+    --accent:#6aabf1; --accent-soft:#16263a;
+    --c1:#338ced; --c2:#e76624; --c3:#00a888; --c4:#d28e05; --c5:#e24d8b;
+    --n1:#d6d6d6; --n2:#5e5e5e;
+    --good:#53c556; --good-bg:#14301a; --bad:#eb6263; --bad-bg:#3a1a1a; --warn-bg:#352a10; --warn:#f2c14e;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --page:#0b0b0b; --surface:#191919; --surface-2:#202020;
+  --ink:#efefef; --ink-2:#b4b4b4; --ink-3:#8a8a8a;
+  --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+  --accent:#6aabf1; --accent-soft:#16263a;
+  --c1:#338ced; --c2:#e76624; --c3:#00a888; --c4:#d28e05; --c5:#e24d8b;
+  --n1:#d6d6d6; --n2:#5e5e5e;
+  --good:#53c556; --good-bg:#14301a; --bad:#eb6263; --bad-bg:#3a1a1a; --warn-bg:#352a10; --warn:#f2c14e;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.5;overflow:hidden}
+button{font:inherit;color:inherit}
+
+/* ---------- shell ---------- */
+.top{position:fixed;inset:0 0 auto 0;height:52px;display:flex;align-items:center;gap:12px;padding:0 24px;z-index:5}
+.top .brand{font-weight:650;font-size:14px;letter-spacing:.02em}
+.top .sec{font-size:13px;color:var(--ink-2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{border:1px solid var(--border);background:var(--surface);border-radius:8px;height:32px;min-width:32px;padding:0 10px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.iconbtn:hover{background:var(--surface-2)}
+.iconbtn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.deck{position:absolute;inset:52px 0 56px 0}
+.slide{position:absolute;inset:0;overflow-y:auto;opacity:0;visibility:hidden;transform:translateX(24px);transition:opacity .35s ease,transform .35s ease,visibility 0s linear .35s}
+.slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .35s ease,transform .35s ease}
+.slide.prev{transform:translateX(-24px)}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 32px 32px;min-height:100%;display:flex;flex-direction:column}
+.bottom{position:fixed;inset:auto 0 0 0;height:56px;display:flex;align-items:center;gap:12px;padding:0 24px}
+.progress{flex:1;height:4px;background:var(--grid);border-radius:4px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .35s ease}
+.count{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums;min-width:52px;text-align:center}
+.toc{position:fixed;top:52px;right:16px;width:320px;max-height:calc(100% - 120px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:8px;z-index:6;display:none}
+.toc.open{display:block}
+.toc button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px}
+.toc button:hover{background:var(--surface-2)}
+.toc button.cur{background:var(--accent-soft);color:var(--accent)}
+.toc button span{color:var(--ink-3);font-variant-numeric:tabular-nums;width:20px}
+.notes{position:fixed;left:24px;right:24px;bottom:64px;max-width:900px;margin:0 auto;background:var(--ink);color:var(--surface);border-radius:12px;padding:14px 18px;font-size:14px;z-index:6;display:none;box-shadow:var(--shadow)}
+.notes.open{display:block}
+.notes b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.65;margin-bottom:4px}
+
+/* ---------- typography ---------- */
+.eyebrow{font-size:12px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+h1{font-size:clamp(32px,5vw,54px);line-height:1.1;margin:0 0 16px;letter-spacing:-.02em;font-weight:700}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.2;margin:0 0 6px;letter-spacing:-.01em;font-weight:700}
+.lede{font-size:clamp(15px,1.5vw,18px);color:var(--ink-2);margin:0 0 20px;max-width:900px}
+.lede strong{color:var(--ink)}
+.muted{color:var(--ink-2)} .small{font-size:13px}
+
+/* ---------- layout pieces ---------- */
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g5{grid-template-columns:repeat(5,1fr)}
+.g-7-5{grid-template-columns:7fr 5fr}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow)}
+.card h3{font-size:15px;margin:0 0 2px;font-weight:650}
+.card .sub{font-size:13px;color:var(--ink-2);margin:0 0 14px}
+.stat .v{font-size:clamp(26px,3vw,36px);font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.stat .l{font-size:13px;color:var(--ink-2);margin-top:4px}
+ul.pts{margin:0;padding-left:18px} ul.pts li{margin:6px 0}
+.callout{border-left:3px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 10px 10px 0;font-size:15px}
+.callout.warn{border-color:var(--warn);background:var(--warn-bg)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);white-space:nowrap}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.tabs button{border:1px solid var(--border);background:var(--surface);padding:6px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+.tabs button:hover{background:var(--surface-2)}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink-2);margin:0 0 10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+/* ---------- horizontal bar chart ---------- */
+.hb{position:relative;--lab:120px;--valw:70px}
+.hb-row{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:10px;height:40px;cursor:default;border-radius:6px}
+.hb-row:hover{background:var(--surface-2)}
+.hb-row.dim .hb-bar{opacity:.3}
+.hb-lab{font-size:13px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.hb-track{position:relative;height:100%;display:flex;align-items:center}
+.hb-bar{height:20px;border-radius:0 4px 4px 0;width:0;transition:width .6s cubic-bezier(.2,.7,.2,1),opacity .2s;flex:none;min-width:0}
+.hb-val{font-size:13px;font-weight:600;margin-left:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb-val.na{font-weight:400;color:var(--ink-3);font-style:italic;margin-left:0}
+.hb-grid{position:absolute;top:0;bottom:24px;left:var(--lab);right:var(--valw);pointer-events:none}
+.hb-grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--grid)}
+.hb-grid i:first-child{background:var(--axis)}
+.hb-axis{position:relative;height:24px;margin-left:var(--lab);margin-right:var(--valw);font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.hb-axis span{position:absolute;top:6px;transform:translateX(-50%)}
+.hb-axis span:first-child{transform:none}
+.hb-rows{position:relative;z-index:1}
+.hb-ref{position:absolute;top:0;bottom:24px;width:0;border-left:2px dashed var(--ink-3);pointer-events:none;z-index:2;transition:left .6s}
+.hb-ref b{position:absolute;top:-2px;left:6px;font-size:11px;font-weight:600;color:var(--ink-2);white-space:nowrap;background:var(--surface);padding:0 3px}
+/* pair bars */
+.pb-row{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:center;padding:6px 0;border-radius:6px}
+.pb-row:hover{background:var(--surface-2)}
+.pb-bars{display:flex;flex-direction:column;gap:2px}
+.pb-bars .ln{display:flex;align-items:center}
+.pb-bars .hb-bar{height:14px}
+
+/* ---------- heatmap ---------- */
+.hm{display:grid;grid-template-columns:150px repeat(5,1fr);gap:2px;font-size:13px}
+.hm .h{font-weight:600;color:var(--ink-2);padding:6px 4px;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}
+.hm .r{padding:0 8px;display:flex;align-items:center;font-weight:600}
+.hm .cell{height:46px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:600;font-variant-numeric:tabular-nums;cursor:default;transition:transform .15s,outline-color .15s;outline:2px solid transparent;outline-offset:1px}
+.hm .cell:hover{outline-color:var(--ink)}
+.hm .cell.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--grid) 5px 6px);color:var(--ink-3);font-weight:400}
+.scale{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2);margin-top:12px}
+.scale .bar{height:10px;width:200px;border-radius:3px}
+
+/* ---------- carrier cards ---------- */
+.cc{display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:transform .15s}
+.cc:hover{transform:translateY(-2px)}
+.cc .name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px}
+.cc .name .sw{width:14px;height:14px}
+.cc .k{display:grid;grid-template-columns:1fr auto;font-size:13px;row-gap:2px}
+.cc .k span:nth-child(even){font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.pro,.con{font-size:13px;padding:8px 10px;border-radius:8px}
+.pro{background:var(--good-bg)} .con{background:var(--bad-bg)}
+.pro b{color:var(--good)} .con b{color:var(--bad)}
+.cc .more{display:none}
+.cc.open .more{display:block}
+.cc .hint{font-size:12px;color:var(--ink-3)}
+
+/* ---------- table ---------- */
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--axis)}
+table.t td{padding:10px;border-bottom:1px solid var(--grid);vertical-align:top}
+table.t tr:hover td{background:var(--surface-2)}
+table.t td.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* ---------- pipeline ---------- */
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;counter-reset:s}
+.step{position:relative;padding-top:34px}
+.step::before{counter-increment:s;content:counter(s);position:absolute;top:0;left:0;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--surface);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.step h4{margin:0 0 4px;font-size:15px}
+.step p{margin:0;font-size:13px;color:var(--ink-2)}
+
+/* ---------- title slide ---------- */
+.hero{justify-content:center}
+.hero .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.kbd{display:inline-block;border:1px solid var(--axis);border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:12px;font-family:ui-monospace,Consolas,monospace;background:var(--surface)}
+
+/* ---------- tooltip ---------- */
+#tip{position:fixed;pointer-events:none;z-index:20;background:var(--surface);color:var(--ink);border:1px solid var(--border);box-shadow:0 6px 24px rgba(0,0,0,.18);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.45;max-width:280px;opacity:0;transition:opacity .12s}
+#tip.show{opacity:1}
+#tip .tt{font-weight:650;display:flex;align-items:center;gap:6px;margin-bottom:2px}
+#tip .row{display:flex;justify-content:space-between;gap:16px}
+#tip .row b{font-variant-numeric:tabular-nums}
+
+@media (max-width:900px){
+  body{overflow:auto}
+  .g2,.g3,.g-7-5{grid-template-columns:1fr} .g5{grid-template-columns:1fr 1fr} .steps{grid-template-columns:1fr 1fr}
+  .wrap{padding:16px}
+  .top,.bottom{padding:0 16px}
+  .top .sec{display:none}
+  .hb{--lab:94px;--valw:60px} .hb-row{grid-template-columns:84px 1fr}
+  .hm{grid-template-columns:96px repeat(5,1fr);font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">FSCA · E13</div>
+  <div class="sec" id="secLabel"></div>
+  <button class="iconbtn" id="btnToc" title="Mục lục (M)">☰ Mục lục</button>
+  <button class="iconbtn" id="btnNotes" title="Ghi chú thuyết trình (N)" aria-pressed="false">Ghi chú</button>
+  <button class="iconbtn" id="btnTheme" title="Đổi giao diện sáng/tối (T)">◐</button>
+  <button class="iconbtn" id="btnFs" title="Toàn màn hình (F)">⛶</button>
+</header>
+<nav class="toc" id="toc" aria-label="Mục lục"></nav>
+
+<main class="deck" id="deck">
+
+<!-- 1. TITLE -->
+<section class="slide" data-title="Trang bìa" data-notes="Giới thiệu bài: phân tích 96 nghìn đơn hàng của 5 đơn vị vận chuyển (3PL) trong khoảng 25/08 – 08/09/2020. Mục tiêu: so sánh 3PL theo tỷ lệ đúng hạn, leadtime, phí và đưa ra gợi ý phân bổ đơn theo tuyến.">
+  <div class="wrap hero">
+    <p class="eyebrow">Phân tích hiệu suất vận chuyển · Bài tập E13</p>
+    <h1>3PL nào giao nhanh, đúng hạn<br>và nên dùng cho tuyến nào?</h1>
+    <p class="lede">Đánh giá <strong>95.999 đơn hàng</strong> của <strong>5 đơn vị vận chuyển</strong> trên <strong>6 loại tuyến</strong> theo 3 nhóm chỉ số: tỷ lệ đúng hạn (lấy hàng, giao hàng, hoàn hàng), leadtime giao hàng và phí vận chuyển ước tính.</p>
+    <div class="meta">
+      <span class="tag">Dữ liệu: 25/08 – 08/09/2020</span>
+      <span class="tag">Carrier A · B · C · D · E</span>
+      <span class="tag">Nguồn: e13_answer.xlsx</span>
+    </div>
+    <p class="small muted" style="margin-top:40px">Điều khiển: <span class="kbd">←</span> <span class="kbd">→</span> chuyển slide · <span class="kbd">N</span> ghi chú · <span class="kbd">M</span> mục lục · <span class="kbd">F</span> toàn màn hình · <span class="kbd">T</span> sáng/tối. Di chuột lên biểu đồ để xem chi tiết.</p>
+  </div>
+</section>
+
+<!-- 2. OVERVIEW -->
+<section class="slide" data-title="Tổng quan dữ liệu" data-notes="Hai hãng lớn A và C chiếm gần 2/3 sản lượng; D và E rất nhỏ (~5% mỗi hãng). Hơn một nửa đơn là nội thành phố (Intra city). 99,1% đơn giao thành công; tỷ lệ trễ chung là 15,2%. Lưu ý D không chạy tuyến Cross/Intra region.">
+  <div class="wrap">
+    <p class="eyebrow">01 · Tổng quan</p>
+    <h2>Sản lượng tập trung vào A, B, C và tuyến nội thành phố</h2>
+    <p class="lede">C, A, B chiếm <strong>90%</strong> số đơn; <strong>54%</strong> đơn là Intra city (HN→HN, HCM→HCM).</p>
+    <div class="grid g5" style="margin-bottom:16px">
+      <div class="card stat"><div class="v">95.999</div><div class="l">Tổng số đơn</div></div>
+      <div class="card stat"><div class="v">99,1%</div><div class="l">Giao thành công (95.114 đơn)</div></div>
+      <div class="card stat"><div class="v">90,3%</div><div class="l">Lấy hàng đúng hạn</div></div>
+      <div class="card stat"><div class="v">84,8%</div><div class="l">Giao hàng đúng hạn</div></div>
+      <div class="card stat"><div class="v">66,6%</div><div class="l">Hoàn hàng đúng hạn (885 đơn hoàn)</div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Số đơn theo 3PL</h3><p class="sub">Di chuột để xem cơ cấu tuyến của từng hãng</p><div id="chVol"></div></div>
+      <div class="card"><h3>Số đơn theo tuyến</h3><p class="sub">Tất cả 3PL</p><div id="chRoute"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. METHOD -->
+<section class="slide" data-title="Phương pháp & làm sạch dữ liệu" data-notes="Q1: tra bảng khu vực và thành thị/nông thôn, xác định tuyến từ ma trận khu vực, tra phí theo tuyến × khoảng cân. Q2: SLA theo cặp tỉnh, chọn cột SLA tuỳ urban/rural. Hai vấn đề dữ liệu: 1 đơn thiếu SLA return và 11 đơn có mốc thời gian mâu thuẫn — tỷ trọng rất nhỏ, không đổi kết luận.">
+  <div class="wrap">
+    <p class="eyebrow">02 · Phương pháp (Q1–Q2)</p>
+    <h2>Từ dữ liệu thô đến chỉ số đúng hạn</h2>
+    <p class="lede">Bổ sung khu vực, tuyến, phí, SLA cho từng đơn rồi so leadtime thực tế với SLA.</p>
+    <div class="card" style="margin-bottom:16px">
+      <div class="steps">
+        <div class="step"><h4>Khu vực & Urban/Rural</h4><p>Tra Table 1 theo <i>tỉnh + quận/huyện</i> của người bán và người mua → HN / HCM / ĐN / miền Bắc / Trung / Nam.</p></div>
+        <div class="step"><h4>Tuyến & Phí</h4><p>Ma trận khu vực gửi × nhận → 6 loại tuyến. Phí = bảng giá theo <i>tuyến × khoảng cân nặng</i> (≤3kg, 3–6, 6–15, &gt;15kg).</p></div>
+        <div class="step"><h4>SLA & Leadtime</h4><p>SLA theo cặp tỉnh: cột "cả hai Urban" hoặc "có đầu Rural". Leadtime giao = delivery_done − pickup_done (giờ).</p></div>
+        <div class="step"><h4>Ontime / Late</h4><p>Pickup: so với ngày hẹn lấy (chỉ đơn <i>pickup</i>). Giao/hoàn: leadtime ≤ SLA → Ontime.</p></div>
+      </div>
+    </div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Vấn đề dữ liệu 1 · Thiếu SLA hoàn hàng</h3>
+        <p class="sub">1 đơn · cặp tỉnh An Giang → Hậu Giang không có trong bảng SLA</p>
+        <ul class="pts small"><li>Bọc <code>IFERROR</code> để ô để trống thay vì #N/A; không tự đoán SLA.</li><li>Đơn không phát sinh hoàn → không ảnh hưởng kết quả.</li></ul>
+      </div>
+      <div class="card">
+        <h3>Vấn đề dữ liệu 2 · 11 đơn "need_to_recheck"</h3>
+        <p class="sub">return_initiated xảy ra <b>trước</b> delivery_done 11–160 giờ</p>
+        <ul class="pts small"><li>Không biết mốc nào sai → giữ nhãn, không tính leadtime; xếp vào Late (leadtime tạm tính 92–313h vẫn vượt SLA).</li><li>Chỉ 0,01% đơn giao thành công → không đổi kết luận. Đề xuất gửi 3PL xác minh.</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Q3 ONTIME -->
+<section class="slide" data-title="Q3 · Tỷ lệ đúng hạn theo 3PL" data-notes="Lấy hàng: các hãng đều ~90%, D cao nhất 94,7%. Giao hàng: B dẫn đầu 90,2%, A 87,8%; C, E, D chỉ 76–80%. Hoàn hàng: chỉ A và D có đơn hoàn; D chỉ 22,7% đúng hạn — đáng báo động dù chỉ 97 đơn.">
+  <div class="wrap">
+    <p class="eyebrow">03 · Tỷ lệ đúng hạn (Q3)</p>
+    <h2>B và A giao đúng hạn tốt nhất; D lấy hàng nhanh nhưng giao và hoàn trễ</h2>
+    <p class="lede" id="q3Lede"></p>
+    <div class="grid g-7-5">
+      <div class="card">
+        <div class="tabs" role="tablist" id="q3Tabs"></div>
+        <div id="chQ3"></div>
+      </div>
+      <div class="card">
+        <h3>Bảng tổng hợp</h3><p class="sub">% đơn đúng hạn · tô đậm = tốt nhất cột</p>
+        <table class="t" id="q3Table"></table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. FEE -->
+<section class="slide" data-title="Q4a · Phí vận chuyển" data-notes="Thông điệp chính: phí gần như bằng nhau giữa các 3PL trong cùng một tuyến vì cùng bảng giá; khác biệt chỉ đến từ cơ cấu cân nặng. D ở Special cao nhất do nhận nhiều đơn nặng. Vì vậy phí không phải tiêu chí chọn 3PL — muốn giảm phí phải tác động vào đóng gói/cân nặng hoặc đàm phán giá theo tuyến.">
+  <div class="wrap">
+    <p class="eyebrow">04 · Phí vận chuyển ước tính (Q4a)</p>
+    <h2>Phí không phân biệt được các 3PL</h2>
+    <p class="lede">Cùng bảng giá <strong>tuyến × khoảng cân</strong> → trong cùng tuyến, phí TB chỉ chênh vài %, do <strong>cơ cấu cân nặng</strong> chứ không do 3PL rẻ hay đắt.</p>
+    <div class="legend" id="legFee"></div>
+    <div class="grid g3">
+      <div class="card"><h3>Intra city</h3><p class="sub">Dao động 1.761 – 1.826</p><div id="chFee1"></div></div>
+      <div class="card"><h3>Special same region</h3><p class="sub">Dao động 1.887 – 2.021</p><div id="chFee2"></div></div>
+      <div class="card"><h3>Cross region</h3><p class="sub">Dao động 1.870 – 1.897</p><div id="chFee3"></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="callout"><b>Ngoại lệ:</b> D ở Special same region phí cao nhất (2.021) vì chỉ 10% đơn ≤3kg, cân nặng TB 10,9kg. E ở Intra city 1.826 do 25,8% đơn &gt;15kg.</div>
+      <div class="callout"><b>Hàm ý:</b> muốn giảm chi phí → tối ưu đóng gói để xuống khoảng cân thấp hơn hoặc đàm phán lại bảng giá theo tuyến, không phải đổi 3PL.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. LEADTIME -->
+<section class="slide" data-title="Q4a · Leadtime giao hàng" data-notes="Chọn từng tuyến để so sánh. Intra city: D và B nhanh nhất, nhưng D nhanh nhờ cơ cấu (99,5% nội thành, 73% HCM). Special: D vượt trội ở trục HCM→HN; A tốt nhất chiều HN→HCM. Cross: A mạnh nhất trục Bắc–Nam; E chậm nhất mọi tuyến.">
+  <div class="wrap">
+    <p class="eyebrow">05 · Leadtime giao hàng (Q4a)</p>
+    <h2 id="ltTitle"></h2>
+    <p class="lede">Leadtime TB = delivery_done − pickup_done (giờ), chỉ tính đơn giao thành công. Chọn tuyến để so sánh.</p>
+    <div class="grid g-7-5">
+      <div class="card">
+        <div class="tabs" role="tablist" id="ltTabs"></div>
+        <div id="chLT"></div>
+      </div>
+      <div class="card">
+        <h3>Đọc biểu đồ</h3><p class="sub" id="ltSub"></p>
+        <ul class="pts small" id="ltPts"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. LATE BY ROUTE x 3PL -->
+<section class="slide" data-title="Q4b · % giao trễ theo tuyến × 3PL" data-notes="Tổng quan 15,2% đơn trễ. Intra city trễ nhiều nhất 20,2%, Intra region ít nhất 4,8%. Nhấn vào từng tuyến để xem. Điểm nổi bật: D ở Special chỉ 4,4% trễ; E ở Special 62,4%; B ở Cross region tỉnh 28,2%.">
+  <div class="wrap">
+    <p class="eyebrow">06 · Tỷ lệ giao trễ (Q4b)</p>
+    <h2 id="lateTitle"></h2>
+    <p class="lede">% đơn giao trễ (leadtime &gt; SLA) trên tổng đơn giao thành công. Đường nét đứt = % trễ chung của tuyến.</p>
+    <div class="grid g-7-5">
+      <div class="card">
+        <div class="tabs" role="tablist" id="lateTabs"></div>
+        <div id="chLate"></div>
+      </div>
+      <div class="card">
+        <h3>Nhận xét</h3><p class="sub" id="lateSub"></p>
+        <ul class="pts small" id="latePts"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 8. HEATMAP -->
+<section class="slide" data-title="Q4b · Ma trận % giao trễ" data-notes="Ma trận cho cái nhìn toàn cảnh. Ô càng đậm càng trễ nhiều. Theo 3PL: B 9,8% < A 12,2% < C 20,1% < E 21,9% < D 23,6%. Ô gạch chéo = 3PL không phục vụ tuyến đó.">
+  <div class="wrap">
+    <p class="eyebrow">07 · Toàn cảnh</p>
+    <h2>Ma trận % giao trễ: tuyến × 3PL</h2>
+    <p class="lede">Ô càng đậm càng trễ nhiều. Hàng cuối = % trễ chung của từng 3PL. Di chuột để xem số đơn.</p>
+    <div class="card"><div class="hm" id="hm"></div>
+      <div class="scale"><span>0%</span><span class="bar" id="hmScale"></span><span>≥ 40%</span><span style="margin-left:16px;display:inline-flex;align-items:center;gap:6px"><span class="sw" style="background:repeating-linear-gradient(135deg,transparent 0 3px,var(--axis) 3px 4px);border:1px solid var(--axis)"></span>Không phục vụ tuyến</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9. SLA PARADOX -->
+<section class="slide" data-title="Nghịch lý: nhanh nhất nhưng trễ nhiều nhất" data-notes="Tại sao D nhanh nhất mà trễ nhiều nhất, và Intra city nhanh nhất mà trễ nhiều nhất? Vì SLA cho đơn nội thành–nội thành chặt hơn rất nhiều (24h so với 72h ở Intra city). 3PL có nhiều đơn nội thành sẽ khó đạt SLA hơn. Đơn trễ của D chỉ quá hạn TB 12,1h, nhẹ nhất; E quá hạn 37,7h.">
+  <div class="wrap">
+    <p class="eyebrow">08 · Vì sao?</p>
+    <h2>Nghịch lý: D nhanh nhất nhưng trễ nhiều nhất</h2>
+    <p class="lede">Nguyên nhân là <strong>độ chặt của SLA</strong>: đơn nội thành–nội thành có SLA thấp hơn hẳn đơn có đầu ngoại thành. 99,5% đơn Intra city của D là nội thành → SLA TB chỉ 24,2h (B 42,9h, E 43,9h).</p>
+    <div class="legend"><span><i class="sw" style="background:var(--n1)"></i>Nội thành – nội thành</span><span><i class="sw" style="background:var(--n2)"></i>Có đầu ngoại thành</span></div>
+    <div class="grid g2">
+      <div class="card"><h3>SLA giao hàng theo tuyến (giờ)</h3><p class="sub">SLA TB</p><div id="chSla"></div></div>
+      <div class="card"><h3>% trễ Intra city theo 3PL</h3><p class="sub">Nội thành trễ nhiều hơn ngoại thành 3–11 lần</p><div id="chUR"></div></div>
+    </div>
+    <div class="callout" style="margin-top:16px">Mức độ trễ cũng khác nhau: đơn trễ của <b>D chỉ quá hạn TB 12,1h</b> (nhẹ nhất), trong khi <b>E quá hạn TB 37,7h</b>. Nên đặt KPI % trễ riêng cho đơn nội thành.</div>
+  </div>
+</section>
+
+<!-- 10. CAVEATS -->
+<section class="slide" data-title="Lưu ý khi đọc kết quả" data-notes="Hai lưu ý: dữ liệu bị cắt — 69% đơn lấy ngày 07/09 và dữ liệu dừng 08/09 23:32 nên % trễ tuyệt đối có thể lệch; dùng để so sánh tương đối. Đơn lấy sau 17h trễ ít hơn — giả thuyết kịp chuyến đêm, cần dữ liệu vận hành xác nhận.">
+  <div class="wrap">
+    <p class="eyebrow">09 · Đọc thận trọng</p>
+    <h2>Hai lưu ý trước khi kết luận</h2>
+    <p class="lede">Kết quả phù hợp để <strong>so sánh tương đối giữa các 3PL</strong>, không nên dùng như mức tuyệt đối.</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Dữ liệu bị cắt theo thời gian</h3>
+        <p class="sub">69% đơn được lấy ngày 07/09/2020; dữ liệu dừng lúc 08/09/2020 23:32</p>
+        <ul class="pts small"><li>Đơn lấy trước 03/09 chỉ còn đơn giao lâu → 100% trễ.</li><li>Đơn lấy ngày 08/09 chỉ có đơn giao nhanh → 0% trễ.</li><li>→ % trễ tuyệt đối có thể bị lệch.</li></ul>
+      </div>
+      <div class="card">
+        <h3>Đơn lấy sau 17h trễ ít hơn</h3>
+        <p class="sub">% trễ: lấy ban ngày vs lấy sau 17h</p>
+        <div id="chEve"></div>
+        <p class="small muted" style="margin:8px 0 0">Giả thuyết: hàng lấy buổi tối kịp chuyến chia chọn/xuất bến đêm. Cần dữ liệu vận hành để xác nhận.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 11. PROS CONS -->
+<section class="slide" data-title="Ưu – nhược điểm từng 3PL" data-notes="Tóm tắt từng hãng. Nhấn vào thẻ để xem thêm. A: mạnh tuyến dài nhưng giao thất bại cao nhất. B: nội đô tốt và ổn định nhất. C: lớn nhất nội đô nhưng yếu ở HN, ngoại thành. D: chuyên trục HCM→HN, phạm vi hẹp. E: chậm mọi tuyến, chỉ nên dự phòng.">
+  <div class="wrap">
+    <p class="eyebrow">10 · Ưu – nhược điểm</p>
+    <h2>Mỗi 3PL mạnh ở một phân khúc khác nhau</h2>
+    <p class="lede">Nhấn vào từng thẻ để xem chi tiết.</p>
+    <div class="grid g5" id="cards"></div>
+  </div>
+</section>
+
+<!-- 12. RECOMMENDATION -->
+<section class="slide" data-title="Kết luận & khuyến nghị" data-notes="Kết luận: phân bổ đơn theo cặp tuyến chứ không theo trung bình chung. Bảng gợi ý phân bổ. Các việc cần làm với B, C, D. Hạn chế dùng E.">
+  <div class="wrap">
+    <p class="eyebrow">11 · Kết luận</p>
+    <h2>Phân bổ đơn theo cặp tuyến, không theo trung bình chung</h2>
+    <p class="lede"><strong>B và A</strong> đáng tin cậy nhất về đúng hạn (≤12% trễ). <strong>D</strong> rất tốt ở trục HCM→HN. <strong>C, E</strong> cần cảnh báo và giảm phân bổ.</p>
+    <div class="grid g-7-5">
+      <div class="card">
+        <h3>Gợi ý phân bổ</h3><p class="sub">Theo tuyến / cặp vùng</p>
+        <table class="t" id="recTable"></table>
+      </div>
+      <div class="card">
+        <h3>Hành động tiếp theo</h3><p class="sub">Làm việc với từng 3PL</p>
+        <ul class="pts small">
+          <li>Đặt <b>KPI % trễ riêng cho đơn nội thành</b> (SLA 24h) thay vì một KPI chung.</li>
+          <li><b>B:</b> cải thiện cặp tỉnh miền Nam → HCM (40,2% trễ) và Cross region tỉnh (28,2%).</li>
+          <li><b>D, C:</b> cải thiện nội đô Hà Nội (38,4% và 30,7% trễ).</li>
+          <li><b>A:</b> giảm tỷ lệ giao thất bại (5,6% ở Cross region).</li>
+          <li><b>D:</b> xử lý hoàn hàng — chỉ 22,7% đúng hạn.</li>
+          <li><b>E:</b> chỉ dùng làm dự phòng.</li>
+          <li>Gửi 11 đơn "need_to_recheck" cho 3PL xác minh.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="bottom">
+  <button class="iconbtn" id="btnPrev" aria-label="Slide trước">←</button>
+  <div class="progress"><i id="prog"></i></div>
+  <span class="count" id="count"></span>
+  <button class="iconbtn" id="btnNext" aria-label="Slide sau">→</button>
+</footer>
+<div class="notes" id="notes"><b>Ghi chú thuyết trình</b><span id="notesText"></span></div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* ================= DATA (từ e13_answer.xlsx) ================= */
+const CAR = ['A','B','C','D','E'];
+const COL = CAR.map((_,i)=>`var(--c${i+1})`);
+const NAME = c => 'Carrier ' + c;
+const ROUTES = ['Intra city','Intra region','Cross region','Special same region','Intra region tỉnh','Cross region tỉnh'];
+const VOL = { // số đơn theo tuyến × 3PL
+  'Intra city':[15726,10492,18427,4896,2473],
+  'Intra region':[5404,8258,6381,0,781],
+  'Cross region':[3783,2642,3501,0,529],
+  'Special same region':[2604,2363,1501,712,93],
+  'Intra region tỉnh':[1435,1004,680,0,345],
+  'Cross region tỉnh':[1048,241,510,0,170]
+};
+const TOTAL = [30000,25000,31000,5608,4391];
+const ROUTE_TOTAL = {'Intra city':52014,'Intra region':20824,'Cross region':10455,'Special same region':7273,'Intra region tỉnh':3464,'Cross region tỉnh':1969};
+const Q3 = {
+  pickup:  {label:'Lấy hàng đúng hạn', v:[89.94,89.44,90.22,94.70,91.69], total:90.28},
+  delivery:{label:'Giao hàng đúng hạn', v:[87.83,90.20,79.93,76.39,78.07], total:84.76},
+  ret:     {label:'Hoàn hàng đúng hạn', v:[71.95,null,null,22.68,null], total:66.55, n:[788,0,0,97,0]}
+};
+const LT = {
+  'Intra city':[23.46,22.04,26.50,21.83,33.04],
+  'Special same region':[47.65,59.92,65.92,22.53,92.34],
+  'Cross region':[52.98,55.62,61.63,null,84.95]
+};
+const FEE = {
+  'Intra city':[1775.8,1775.3,1767.1,1760.8,1825.5],
+  'Special same region':[1921.2,1886.8,1908.3,2020.9,1919.7],
+  'Cross region':[1883.4,1897.1,1870.0,null,1875.4]
+};
+const LATE = {
+  'Intra city':[16.61,11.73,26.04,26.39,23.09],
+  'Special same region':[14.11,15.28,27.91,4.44,62.37],
+  'Cross region':[8.26,9.84,15.37,null,30.06],
+  'Cross region tỉnh':[9.97,28.22,9.41,null,25.88],
+  'Intra region':[3.13,4.66,5.45,null,12.42],
+  'Intra region tỉnh':[4.58,14.54,10.44,null,9.86]
+};
+const LATE_ROUTE = {'Intra city':20.2,'Special same region':17.1,'Cross region tỉnh':13.5,'Cross region':12.2,'Intra region tỉnh':9.2,'Intra region':4.8};
+const LATE_CAR = [12.17,9.80,20.07,23.61,21.93];
+
+const LT_TEXT = {
+  'Intra city':{title:'Intra city: D và B nhanh nhất, E chậm nhất', sub:'Nội đô HN→HN, HCM→HCM', pts:[
+    'Xếp hạng: D 21,8h ≈ B 22,0h &lt; A 23,5h &lt; C 26,5h &lt; E 33,0h.',
+    '<b>D nhanh "nhờ cơ cấu":</b> 99,5% đơn nội thành, 73% là HCM→HCM (20,1h). Ở HN→HN D chỉ đạt 26,8h, chậm hơn A, B.',
+    '<b>B tốt nhất về năng lực thực:</b> chỉ 61% đơn nội thành nhưng vẫn nhanh và ổn định nhất (p90 27,0h).',
+    '<b>C</b> chiếm 35% sản lượng nội đô nhưng yếu ở HN (31,5h) và ngoại thành → p90 45,4h.',
+    '<b>E</b> median 21,3h nhưng p90 73,7h → vấn đề là <b>độ không ổn định</b>.']},
+  'Special same region':{title:'Special same region: D vượt trội trên trục HCM→HN', sub:'Trục HCM ↔ HN', pts:[
+    'D 22,5h so với A 47,6h, B 59,9h, C 65,9h, E 92,3h.',
+    '<b>D</b> vận hành như tuyến chuyên trục: 99,6% đơn là HCM→HN nội thành, chờ lấy hàng chỉ 11,6h (hãng khác ~24–32h). Đơn ngoại thành của D mất 60,6h.',
+    '<b>A</b> tốt nhất chiều HN→HCM (46,7h) và ổn định cả hai chiều (~47h).',
+    '<b>B, C</b> chậm hơn A 13–20h ở cả hai chiều → do năng lực trung chuyển.',
+    '<b>E</b> rất chậm: HCM→HN 102,1h, HN→HCM 85,0h.']},
+  'Cross region':{title:'Cross region: A dẫn đầu, D không phục vụ', sub:'Liên miền', pts:[
+    'Xếp hạng: A 53,0h &lt; B 55,6h &lt; C 61,6h &lt; E 85,0h.',
+    '<b>A mạnh trục Bắc–Nam:</b> HN→miền Nam 56,3h so với B 81,8h, C 85,8h, E 99,5h.',
+    'TB của B, C được "đỡ" bởi tuyến ngắn HCM→miền Trung (34–37% đơn).',
+    '<b>B</b> nhanh nhất chiều HCM→miền Bắc (52,4h).',
+    'Đơn có đầu ngoại thành làm B, C chậm thêm 10–13h → last-mile ngoại thành yếu.']}
+};
+const LATE_TEXT = {
+  'Intra city':{sub:'Trễ chung 20,2% · tuyến trễ nhiều nhất', pts:[
+    '<b>B tốt nhất 11,7%</b>; A 16,6%; E 23,1%; C 26,0%; D 26,4%.',
+    'HN→HN: D 38,4%, C 30,7% rất cao; A 14,6%, B 10,8%.',
+    'HCM→HCM đồng đều hơn (B 13,1% … C 23,3%).',
+    '→ Trễ nội đô tập trung ở <b>Hà Nội của D và C</b>.']},
+  'Special same region':{sub:'Trễ chung 17,1%', pts:[
+    '<b>D chỉ 4,4%</b> — tốt nhất toàn bảng ở tuyến dài.',
+    'HCM→HN: D 4,5% vs A 11,3%, B 21,3%, C 32,7%.',
+    '<b>E 62,4%</b>: chỉ 93 đơn nhưng gần 2/3 trễ.']},
+  'Cross region tỉnh':{sub:'Trễ chung 13,5%', pts:[
+    '<b>B trễ cao nhất 28,2%</b> (leadtime TB 90h so với A 64h); 71% đơn nội thành của B trễ.',
+    'E 25,9%; A 10,0%; C 9,4%.']},
+  'Cross region':{sub:'Trễ chung 12,2%', pts:[
+    'A 8,3%, B 9,8%, C 15,4%, <b>E 30,1%</b> (quá hạn TB 42,7h).',
+    'HN→miền Nam: A 6,8% vs B 17,1%, C 30,0%, E 33,1%.',
+    'HCM→miền Bắc: B tốt nhất (8,7%).']},
+  'Intra region tỉnh':{sub:'Trễ chung 9,2%', pts:[
+    'A 4,6%, E 9,9%, C 10,4%, B 14,5%.',
+    'B ở cặp Nam→Nam trễ 26,7%.']},
+  'Intra region':{sub:'Trễ chung 4,8% · tuyến dễ nhất', pts:[
+    'A 3,1%, B 4,7%, C 5,5%, E 12,4%.',
+    'Riêng <b>B ở cặp tỉnh miền Nam → HCM trễ 40,2%</b> (A 7,7%, C 2,6%) → điểm yếu cục bộ.']}
+};
+
+const CARDS = [
+  {k:[['Sản lượng','30.000'],['Giao đúng hạn','87,8%'],['Hoàn đúng hạn','72,0%']],
+   pro:'Nhanh và ổn định nhất ở tuyến dài (Cross, Special 2 chiều), đặc biệt HN→miền Nam; mạnh nội đô HN; phủ mọi tuyến.',
+   con:'Tỷ lệ giao thất bại cao nhất (788 đơn; 5,6% ở Cross region); nội đô HCM chậm hơn B/D.'},
+  {k:[['Sản lượng','25.000'],['Giao đúng hạn','90,2%'],['Hoàn đúng hạn','—']],
+   pro:'Nội đô nhanh và ổn định nhất dù nhiều đơn ngoại thành; HCM→miền Bắc nhanh nhất; không có đơn giao thất bại.',
+   con:'HN→miền Nam và Special chậm (60–82h); Cross region tỉnh trễ 28,2%; miền Nam→HCM trễ 40,2%.'},
+  {k:[['Sản lượng','31.000'],['Giao đúng hạn','79,9%'],['Hoàn đúng hạn','—']],
+   pro:'Sản lượng nội đô lớn nhất; nội đô HCM ổn (23,5h).',
+   con:'Yếu ở HN, ngoại thành và tuyến dài; leadtime dao động mạnh (p90 45,4h nội đô).'},
+  {k:[['Sản lượng','5.608'],['Giao đúng hạn','76,4%'],['Hoàn đúng hạn','22,7%']],
+   pro:'Nhanh nhất nội thành HCM và trục HCM→HN (4,4% trễ); lấy hàng đúng hạn cao nhất (94,7%).',
+   con:'Phạm vi rất hẹp (không có Cross/Intra region); ngoại thành chậm gấp 1,4–2,7 lần; HN→HN trễ 38,4%; hoàn hàng chỉ 22,7% đúng hạn.'},
+  {k:[['Sản lượng','4.391'],['Giao đúng hạn','78,1%'],['Hoàn đúng hạn','—']],
+   pro:'Phí ngang các hãng khác.',
+   con:'Chậm nhất mọi tuyến, leadtime không ổn định, chờ lấy hàng lâu nhất → chỉ nên dùng làm dự phòng.'}
+];
+const REC = [
+  ['Nội đô HCM',['D','B']],['Nội đô HN',['A','B']],['HCM → HN (nội thành)',['D']],['HN → HCM',['A']],
+  ['Cross: HN → miền Nam',['A']],['Cross: HCM → miền Bắc',['B']],['Intra region / Intra region tỉnh',['A']],['Dự phòng',['E']]
+];
+
+/* ================= HELPERS ================= */
+const $ = s => document.querySelector(s);
+const fmt = (v,d=1) => v.toLocaleString('vi-VN',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtInt = v => v.toLocaleString('vi-VN');
+const tip = $('#tip');
+function showTip(e, html){ tip.innerHTML = html; tip.classList.add('show'); moveTip(e); }
+function moveTip(e){
+  const pad=14, r=tip.getBoundingClientRect();
+  let x=e.clientX+pad, y=e.clientY+pad;
+  if(x+r.width>innerWidth-8) x=e.clientX-r.width-pad;
+  if(y+r.height>innerHeight-8) y=e.clientY-r.height-pad;
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+}
+function hideTip(){ tip.classList.remove('show'); }
+function bindTip(el, fn){
+  el.addEventListener('mouseenter', e=>showTip(e, fn()));
+  el.addEventListener('mousemove', moveTip);
+  el.addEventListener('mouseleave', hideTip);
+}
+function niceMax(m){ const p=Math.pow(10,Math.floor(Math.log10(m))); const n=m/p; return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p; }
+
+/* Horizontal bar chart; rows = [{label, value, color, tip, na}] */
+function hbar(el, rows, o={}){
+  const max = o.max || niceMax(Math.max(...rows.map(r=>r.value||0))*1.1);
+  const ticks = o.ticks || 4;
+  let html = `<div class="hb"><div class="hb-grid">${Array.from({length:ticks+1},(_,i)=>`<i style="left:${i/ticks*100}%"></i>`).join('')}</div><div class="hb-rows">`;
+  rows.forEach((r,i)=>{
+    html += `<div class="hb-row" data-i="${i}"><div class="hb-lab">${r.color?`<span class="sw" style="background:${r.color}"></span>`:''}${r.label}</div>
+      <div class="hb-track">${r.value==null?`<span class="hb-val na">${r.na||'Không có dữ liệu'}</span>`:`<div class="hb-bar" data-w="${r.value/max*100}" style="background:${r.color||'var(--n1)'}"></div><span class="hb-val">${o.fmt?o.fmt(r.value):r.value}</span>`}</div></div>`;
+  });
+  html += `</div>`;
+  if(o.ref!=null) html += `<div class="hb-ref" style="left:calc(var(--lab) + (100% - var(--lab) - var(--valw)) * ${o.ref/max})"><b>${o.refLabel||''}</b></div>`;
+  html += `<div class="hb-axis">${Array.from({length:ticks+1},(_,i)=>`<span style="left:${i/ticks*100}%">${(o.tickFmt||(v=>fmtInt(v)))(max*i/ticks)}</span>`).join('')}</div></div>`;
+  el.innerHTML = html;
+  el.querySelectorAll('.hb-row').forEach(row=>{
+    const r = rows[+row.dataset.i];
+    if(r.tip) bindTip(row, r.tip);
+    row.addEventListener('mouseenter',()=>el.querySelectorAll('.hb-row').forEach(x=>x!==row&&x.classList.add('dim')));
+    row.addEventListener('mouseleave',()=>el.querySelectorAll('.hb-row').forEach(x=>x.classList.remove('dim')));
+  });
+  requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll('.hb-bar').forEach(b=>b.style.width=`calc((100% - var(--valw)) * ${b.dataset.w/100})`)));
+}
+/* paired bars (two neutral series) */
+function pbar(el, rows, max, unit){
+  el.innerHTML = rows.map((r,i)=>`<div class="pb-row" data-i="${i}"><div class="hb-lab">${r.sw?`<span class="sw" style="background:${r.sw}"></span>`:''}${r.label}</div><div class="pb-bars">
+    <div class="ln"><div class="hb-bar" data-w="${r.a/max}" style="background:var(--n1)"></div><span class="hb-val">${fmt(r.a, r.d??1)}${unit}</span></div>
+    <div class="ln"><div class="hb-bar" data-w="${r.b/max}" style="background:var(--n2)"></div><span class="hb-val">${fmt(r.b, r.d??1)}${unit}</span></div></div></div>`).join('');
+  el.querySelectorAll('.pb-row').forEach(row=>{ const r=rows[+row.dataset.i]; if(r.tip) bindTip(row, r.tip); });
+  requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll('.hb-bar').forEach(b=>b.style.width=`calc((100% - 70px) * ${b.dataset.w})`)));
+}
+function tabs(el, items, onSelect, initial=0){
+  el.innerHTML = items.map((t,i)=>`<button role="tab" aria-selected="${i===initial}" data-i="${i}">${t}</button>`).join('');
+  el.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected','false'));
+    b.setAttribute('aria-selected','true'); onSelect(+b.dataset.i);
+  }));
+  onSelect(initial);
+}
+const tipHead = (c,i) => `<div class="tt"><span class="sw" style="background:${COL[i]}"></span>${NAME(c)}</div>`;
+const tipRow = (k,v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+
+/* ================= CHARTS ================= */
+const renders = {};
+
+renders.overview = () => {
+  hbar($('#chVol'), CAR.map((c,i)=>({label:NAME(c), value:TOTAL[i], color:COL[i],
+    tip:()=>tipHead(c,i)+tipRow('Tổng đơn',fmtInt(TOTAL[i]))+tipRow('Tỷ trọng',fmt(TOTAL[i]/95999*100)+'%')+'<hr style="border:0;border-top:1px solid var(--grid);margin:6px 0">'+
+      ROUTES.map(r=>VOL[r][i]?tipRow(r,fmtInt(VOL[r][i])):'').join('')})), {fmt:fmtInt, max:35000, tickFmt:v=>fmtInt(v/1000)+'k'});
+  hbar($('#chRoute'), ROUTES.map(r=>({label:r.replace(' region',' reg.').replace('Special same reg.','Special'), value:ROUTE_TOTAL[r],
+    tip:()=>`<div class="tt">${r}</div>`+tipRow('Số đơn',fmtInt(ROUTE_TOTAL[r]))+tipRow('Tỷ trọng',fmt(ROUTE_TOTAL[r]/95999*100)+'%')})), {fmt:fmtInt, max:60000, tickFmt:v=>fmtInt(v/1000)+'k'});
+};
+
+renders.q3 = () => {
+  const keys = ['pickup','delivery','ret'];
+  const ledes = {
+    pickup:'Lấy hàng: các hãng đều quanh <strong>90%</strong>, D cao nhất <strong>94,7%</strong>. Chỉ tính đơn dạng pickup.',
+    delivery:'Giao hàng: <strong>B 90,2%</strong> và <strong>A 87,8%</strong> dẫn đầu; C, E, D chỉ đạt 76–80%.',
+    ret:'Hoàn hàng: chỉ A (788 đơn) và D (97 đơn) có đơn hoàn. <strong>D chỉ 22,7% đúng hạn</strong>.'
+  };
+  tabs($('#q3Tabs'), keys.map(k=>Q3[k].label), i=>{
+    const k=keys[i], q=Q3[k];
+    $('#q3Lede').innerHTML = ledes[k];
+    hbar($('#chQ3'), CAR.map((c,j)=>({label:NAME(c), value:q.v[j], color:COL[j], na:'Không có đơn hoàn',
+      tip:()=>tipHead(c,j)+tipRow(q.label, fmt(q.v[j])+'%')+tipRow('Chung toàn bộ', fmt(q.total)+'%')+(q.n?tipRow('Số đơn hoàn',fmtInt(q.n[j])):'')})),
+      {fmt:v=>fmt(v)+'%', max:100, ref:q.total, refLabel:'Chung '+fmt(q.total)+'%', tickFmt:v=>v+'%'});
+  });
+  const best = k => Math.max(...Q3[k].v.filter(v=>v!=null));
+  $('#q3Table').innerHTML = `<thead><tr><th>3PL</th><th style="text-align:right">Lấy</th><th style="text-align:right">Giao</th><th style="text-align:right">Hoàn</th></tr></thead><tbody>`+
+    CAR.map((c,i)=>`<tr><td><span class="sw" style="background:${COL[i]};margin-right:8px"></span>${NAME(c)}</td>`+
+      keys.map(k=>{const v=Q3[k].v[i]; return `<td class="num" style="${v===best(k)?'font-weight:700':''}">${v==null?'<span class="muted">—</span>':fmt(v)+'%'}</td>`}).join('')+`</tr>`).join('')+
+    `<tr><td><b>Chung</b></td>${keys.map(k=>`<td class="num"><b>${fmt(Q3[k].total)}%</b></td>`).join('')}</tr></tbody>`;
+};
+
+renders.fee = () => {
+  $('#legFee').innerHTML = CAR.map((c,i)=>`<span><i class="sw" style="background:${COL[i]}"></i>${NAME(c)}</span>`).join('');
+  [['#chFee1','Intra city'],['#chFee2','Special same region'],['#chFee3','Cross region']].forEach(([id,r])=>{
+    const avg = FEE[r].filter(v=>v!=null), mean = avg.reduce((a,b)=>a+b,0)/avg.length;
+    hbar($(id), CAR.map((c,i)=>({label:c, value:FEE[r][i], color:COL[i], na:'Không phục vụ',
+      tip:()=>tipHead(c,i)+tipRow('Phí TB',fmtInt(Math.round(FEE[r][i])))+tipRow('So với TB các hãng',(FEE[r][i]>=mean?'+':'')+fmt((FEE[r][i]/mean-1)*100)+'%')+tipRow('Số đơn',fmtInt(VOL[r][i]))})),
+      {fmt:v=>fmtInt(Math.round(v)), max:2500, ticks:2, tickFmt:v=>fmtInt(v)});
+  });
+};
+
+renders.lt = () => {
+  const rs = Object.keys(LT);
+  tabs($('#ltTabs'), rs, i=>{
+    const r=rs[i], t=LT_TEXT[r];
+    $('#ltTitle').textContent = t.title; $('#ltSub').textContent = t.sub;
+    $('#ltPts').innerHTML = t.pts.map(p=>`<li>${p}</li>`).join('');
+    const fastest = Math.min(...LT[r].filter(v=>v!=null));
+    hbar($('#chLT'), CAR.map((c,j)=>({label:NAME(c), value:LT[r][j], color:COL[j], na:'Không phục vụ tuyến này',
+      tip:()=>tipHead(c,j)+tipRow('Leadtime TB',fmt(LT[r][j])+' giờ')+tipRow('Chậm hơn hãng nhanh nhất',LT[r][j]===fastest?'—':'+'+fmt(LT[r][j]-fastest)+' giờ')+tipRow('Phí TB',fmtInt(Math.round(FEE[r][j])))+tipRow('Số đơn',fmtInt(VOL[r][j]))})),
+      {fmt:v=>fmt(v)+'h', max:100, tickFmt:v=>v+'h'});
+  });
+};
+
+renders.late = () => {
+  const rs = Object.keys(LATE_ROUTE);
+  tabs($('#lateTabs'), ['Theo tuyến (tổng)','Theo 3PL (tổng)',...rs], i=>{
+    if(i===0){
+      $('#lateTitle').textContent = 'Intra city trễ nhiều nhất, Intra region ít nhất';
+      $('#lateSub').textContent = 'Toàn bộ: 15,2% đơn trễ (14.492 / 95.114)';
+      $('#latePts').innerHTML = ['Intra city 20,2% &gt; Special 17,1% &gt; Cross tỉnh 13,5% &gt; Cross 12,2% &gt; Intra tỉnh 9,2% &gt; Intra region 4,8%.','<b>Nghịch lý:</b> tuyến nhanh nhất (Intra city) lại trễ nhiều nhất → do SLA nội thành rất chặt (24h).','Nhấn từng tuyến để xem chi tiết theo 3PL.'].map(p=>`<li>${p}</li>`).join('');
+      hbar($('#chLate'), rs.map(r=>({label:r.replace(' region',' reg.').replace('Special same reg.','Special'), value:LATE_ROUTE[r],
+        tip:()=>`<div class="tt">${r}</div>`+tipRow('% trễ',fmt(LATE_ROUTE[r])+'%')+tipRow('Số đơn',fmtInt(ROUTE_TOTAL[r]))})),
+        {fmt:v=>fmt(v)+'%', max:30, ticks:3, ref:15.2, refLabel:'Chung 15,2%', tickFmt:v=>v+'%'});
+      return;
+    }
+    if(i===1){
+      $('#lateTitle').textContent = 'B và A trễ ít nhất; D trễ nhiều nhất dù nhanh nhất';
+      $('#lateSub').textContent = 'Toàn bộ: 15,2% đơn trễ';
+      $('#latePts').innerHTML = ['B 9,8% &lt; A 12,2% &lt; C 20,1% &lt; E 21,9% &lt; D 23,6%.','D trễ nhiều vì gần như toàn bộ đơn là nội thành (SLA 24h) — xem slide "Vì sao?".'].map(p=>`<li>${p}</li>`).join('');
+      hbar($('#chLate'), CAR.map((c,j)=>({label:NAME(c), value:LATE_CAR[j], color:COL[j],
+        tip:()=>tipHead(c,j)+tipRow('% trễ',fmt(LATE_CAR[j])+'%')})),
+        {fmt:v=>fmt(v)+'%', max:30, ticks:3, ref:15.2, refLabel:'Chung 15,2%', tickFmt:v=>v+'%'});
+      return;
+    }
+    const r = rs[i-2], t = LATE_TEXT[r];
+    $('#lateTitle').textContent = r + ': % giao trễ theo 3PL';
+    $('#lateSub').textContent = t.sub;
+    $('#latePts').innerHTML = t.pts.map(p=>`<li>${p}</li>`).join('');
+    hbar($('#chLate'), CAR.map((c,j)=>({label:NAME(c), value:LATE[r][j], color:COL[j], na:'Không phục vụ tuyến này',
+      tip:()=>tipHead(c,j)+tipRow('% trễ',fmt(LATE[r][j])+'%')+tipRow('% đúng hạn',fmt(100-LATE[r][j])+'%')+tipRow('Số đơn',fmtInt(VOL[r][j]))})),
+      {fmt:v=>fmt(v)+'%', max:r==='Special same region'?70:40, ticks:r==='Special same region'?7:4, ref:LATE_ROUTE[r], refLabel:'Tuyến '+fmt(LATE_ROUTE[r])+'%', tickFmt:v=>v+'%'});
+  });
+};
+
+/* sequential blue ramp for heatmap */
+const RAMP_L = ['#eef5fe','#cce3fd','#9dc8f7','#6aabf1','#338ced','#2370cd','#1757ac','#0e3d7e'];
+const RAMP_D = ['#1a2433','#16304f','#1a4472','#1b64be','#2370cd','#338ced','#6aabf1','#b6d5f8'];
+function isDark(){ const t=document.documentElement.dataset.theme; return t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches); }
+function rampColor(v){ const R=isDark()?RAMP_D:RAMP_L; const i=Math.min(R.length-1,Math.floor(v/40*(R.length-1)+.5)); return {bg:R[i], fg: isDark()? (i>=6?'#0b0b0b':'#efefef') : (i>=4?'#ffffff':'#191919')}; }
+renders.hm = () => {
+  const rs = Object.keys(LATE_ROUTE);
+  let h = `<div></div>` + CAR.map((c,i)=>`<div class="h"><span class="sw" style="background:${COL[i]}"></span>${c}</div>`).join('');
+  const cell = (v, title, extra) => { if(v==null) return `<div class="cell na" data-t="${title}">—</div>`; const k=rampColor(v); return `<div class="cell" style="background:${k.bg};color:${k.fg}" data-t="${title}" data-v="${v}" data-x="${extra}">${fmt(v)}%</div>`; };
+  rs.forEach(r=>{ h += `<div class="r">${r}</div>` + CAR.map((c,i)=>cell(LATE[r][i], `${NAME(c)} · ${r}`, VOL[r][i])).join(''); });
+  h += `<div class="r" style="border-top:1px solid var(--axis)">Tổng theo 3PL</div>` + CAR.map((c,i)=>cell(LATE_CAR[i], `${NAME(c)} · tất cả tuyến`, TOTAL[i])).join('');
+  $('#hm').innerHTML = h;
+  $('#hm').querySelectorAll('.cell').forEach(el=>bindTip(el,()=>`<div class="tt">${el.dataset.t}</div>`+(el.dataset.v?tipRow('% trễ',fmt(+el.dataset.v)+'%')+tipRow('Số đơn',fmtInt(+el.dataset.x)):'<span class="muted">Không phục vụ tuyến này</span>')));
+  $('#hmScale').style.background = `linear-gradient(90deg,${(isDark()?RAMP_D:RAMP_L).join(',')})`;
+};
+
+renders.sla = () => {
+  pbar($('#chSla'), [
+    {label:'Intra city',a:24,b:72,d:0},{label:'Intra region',a:57,b:98,d:0},{label:'Special',a:70,b:97,d:0},{label:'Cross region',a:73,b:111,d:0}
+  ].map(r=>({...r, tip:()=>`<div class="tt">${r.label}</div>`+tipRow('Nội thành – nội thành',r.a+'h')+tipRow('Có đầu ngoại thành',r.b+'h')+tipRow('Chênh lệch','+'+(r.b-r.a)+'h')})), 120, 'h');
+  pbar($('#chUR'), [[21.5,2.3],[18.3,1.6],[30.5,8.3],[26.5,8.3],[31.5,11.1]].map((v,i)=>({label:NAME(CAR[i]), sw:COL[i], a:v[0], b:v[1],
+    tip:()=>tipHead(CAR[i],i)+tipRow('Nội thành',fmt(v[0])+'%')+tipRow('Ngoại thành',fmt(v[1])+'%')+tipRow('Gấp',fmt(v[0]/v[1])+' lần')})), 35, '%');
+};
+
+renders.eve = () => {
+  const d=[['A',15.5,8.6],['C',24.8,10.9],['D',29.3,4.3],['E',26.9,18.1]];
+  $('#chEve').innerHTML = `<div class="legend"><span><i class="sw" style="background:var(--n1)"></i>Lấy ban ngày</span><span><i class="sw" style="background:var(--n2)"></i>Lấy sau 17h</span></div><div id="chEve2"></div>`;
+  pbar($('#chEve2'), d.map(([c,a,b])=>{const i=CAR.indexOf(c); return {label:NAME(c), sw:COL[i], a, b, tip:()=>tipHead(c,i)+tipRow('Ban ngày',fmt(a)+'%')+tipRow('Sau 17h',fmt(b)+'%')};}), 35, '%');
+};
+
+renders.cards = () => {
+  $('#cards').innerHTML = CARDS.map((d,i)=>`<div class="card cc" data-i="${i}" tabindex="0">
+    <div class="name"><span class="sw" style="background:${COL[i]}"></span>${NAME(CAR[i])}</div>
+    <div class="k">${d.k.map(([a,b])=>`<span>${a}</span><span>${b}</span>`).join('')}<span>% trễ giao</span><span>${fmt(LATE_CAR[i])}%</span></div>
+    <div class="pro"><b>+ Ưu:</b> ${d.pro}</div>
+    <div class="con"><b>− Nhược:</b> ${d.con}</div>
+    <div class="more small muted">Leadtime TB: ${Object.keys(LT).map(r=>`${r.replace(' same region','')} ${LT[r][i]==null?'—':fmt(LT[r][i])+'h'}`).join(' · ')}</div>
+    <div class="hint">Nhấn để xem leadtime</div></div>`).join('');
+  $('#cards').querySelectorAll('.cc').forEach(c=>{ const t=()=>c.classList.toggle('open'); c.addEventListener('click',t); c.addEventListener('keydown',e=>{if(e.key==='Enter')t();}); });
+  $('#recTable').innerHTML = `<thead><tr><th>Phân khúc</th><th>3PL ưu tiên</th></tr></thead><tbody>`+
+    REC.map(([seg,cs])=>`<tr><td>${seg}</td><td>${cs.map(c=>{const i=CAR.indexOf(c);return `<span class="tag" style="margin-right:6px"><span class="sw" style="background:${COL[i]}"></span>${NAME(c)}</span>`}).join('')}</td></tr>`).join('')+`</tbody>`;
+};
+
+const SLIDE_RENDER = {1:'overview',3:'q3',4:'fee',5:'lt',6:'late',7:'hm',8:'sla',9:'eve',10:'cards',11:'cards'};
+
+/* ================= NAVIGATION ================= */
+const slides = [...document.querySelectorAll('.slide')];
+let cur = 0;
+const rendered = new Set();
+function go(n, push=true){
+  n = Math.max(0, Math.min(slides.length-1, n));
+  slides.forEach((s,i)=>{ s.classList.toggle('active', i===n); s.classList.toggle('prev', i<n); });
+  cur = n;
+  const key = SLIDE_RENDER[n];
+  if(key){ if(!rendered.has(n) || ['overview','fee','sla','eve'].includes(key)) { renders[key](); } rendered.add(n); }
+  $('#prog').style.width = ((n+1)/slides.length*100)+'%';
+  $('#count').textContent = `${n+1} / ${slides.length}`;
+  $('#secLabel').textContent = slides[n].dataset.title;
+  $('#notesText').textContent = slides[n].dataset.notes || '';
+  document.querySelectorAll('#toc button').forEach((b,i)=>b.classList.toggle('cur', i===n));
+  if(push) history.replaceState(null,'','#'+(n+1));
+  hideTip();
+}
+$('#toc').innerHTML = slides.map((s,i)=>`<button data-i="${i}"><span>${i+1}</span>${s.dataset.title}</button>`).join('');
+$('#toc').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ go(+b.dataset.i); $('#toc').classList.remove('open'); }));
+$('#btnPrev').onclick = ()=>go(cur-1);
+$('#btnNext').onclick = ()=>go(cur+1);
+$('#btnToc').onclick = ()=>$('#toc').classList.toggle('open');
+function toggleNotes(){ const o=$('#notes').classList.toggle('open'); $('#btnNotes').setAttribute('aria-pressed', o); }
+$('#btnNotes').onclick = toggleNotes;
+function toggleTheme(){
+  const root=document.documentElement;
+  root.dataset.theme = isDark() ? 'light' : 'dark';
+  try{ localStorage.setItem('e13-theme', root.dataset.theme); }catch(e){}
+  rendered.clear(); go(cur,false);
+}
+$('#btnTheme').onclick = toggleTheme;
+function toggleFs(){ if(!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); }
+$('#btnFs').onclick = toggleFs;
+document.addEventListener('keydown', e=>{
+  if(e.target.closest('input,textarea')) return;
+  if(['ArrowRight','PageDown',' '].includes(e.key)){ e.preventDefault(); go(cur+1); }
+  else if(['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); go(cur-1); }
+  else if(e.key==='Home') go(0);
+  else if(e.key==='End') go(slides.length-1);
+  else if(e.key==='n'||e.key==='N') toggleNotes();
+  else if(e.key==='m'||e.key==='M') $('#toc').classList.toggle('open');
+  else if(e.key==='t'||e.key==='T') toggleTheme();
+  else if(e.key==='f'||e.key==='F') toggleFs();
+  else if(e.key==='Escape') $('#toc').classList.remove('open');
+});
+/* swipe on touch */
+let tx=null;
+document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+document.addEventListener('touchend',e=>{ if(tx==null) return; const dx=e.changedTouches[0].clientX-tx; if(Math.abs(dx)>60) go(cur+(dx<0?1:-1)); tx=null; });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ rendered.clear(); go(cur,false); });
+
+try{ const t=localStorage.getItem('e13-theme'); if(t) document.documentElement.dataset.theme=t; }catch(e){}
+go(Math.max(0,(parseInt(location.hash.slice(1))||1)-1), false);
+</script>
+</body>
+</html>
